@@ -116,3 +116,6 @@ sw/vitis/workspace/
 .metadata/
 .analytics
 *.xsa
+
+## Build products (XSA copied by Top/dma_sg/post-bitstream.tcl)
+Products/
