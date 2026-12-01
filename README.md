@@ -26,9 +26,15 @@ git submodule update --init
 
 ## Crear el proyecto de Vivado con Hog
 
-El flujo de trabajo es desde la **GUI de Vivado 2022.2** (ver
-[docs/01_entorno_hog.md](docs/01_entorno_hog.md)): se abre `Projects/dma_sg/dma_sg.xpr`, se
-genera el bitstream y el XSA queda en `Products/dma_sg_bd_wrapper.xsa`.
+Desde la raíz del repo, en **Git Bash** (Windows) o Linux:
+
+```bash
+./hog.sh CREATE dma_sg                 # crear / recrear el proyecto
+./hog.sh WORKFLOW -recreate dma_sg     # recrear + bitstream + XSA
+```
+
+No modifica nada fuera del repo (ver [docs/01_entorno_hog.md](docs/01_entorno_hog.md)).
+El XSA queda en `Products/dma_sg_bd_wrapper.xsa`.
 
 El proyecto queda en `Projects/dma_sg/dma_sg.xpr` (carpeta ignorada por git: **nunca se versiona**;
 se regenera siempre desde `Top/` y `BD/`).

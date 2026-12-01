@@ -18,8 +18,11 @@ Objetivo:
 
 ## Paso 0 – Abrir el proyecto
 
-Abre `Projects/dma_sg/dma_sg.xpr` con Vivado 2022.2 (ver
-[01_entorno_hog.md, sección 1.3](01_entorno_hog.md)).
+```bash
+./hog.sh CREATE dma_sg
+```
+
+Abre `Projects/dma_sg/dma_sg.xpr` con Vivado 2022.2.
 
 ## Paso 1 – Crear el block design en la carpeta correcta ⚠️
 
@@ -131,8 +134,11 @@ git commit -m "Add DMA SG loopback block design with VHDL wrapper as top"
 
 ## Paso 10 – Bitstream y XSA
 
-Sigue la [sección 1.3 de 01_entorno_hog.md](01_entorno_hog.md): en la consola Tcl
-`set env(PATH) "C:/Xilinx/Vivado/2022.2/bin;$env(PATH)"` y luego *Generate Bitstream*.
+Cierra la GUI de Vivado y, con todo en commit:
+
+```bash
+./hog.sh WORKFLOW -recreate dma_sg
+```
 
 Hog exporta el XSA (fixed, con bitstream) a `bin/dma_sg-<versión>/` y el hook
 `Top/dma_sg/post-bitstream.tcl` lo copia a **`Products/dma_sg_bd_wrapper.xsa`**. Ese `.xsa` es

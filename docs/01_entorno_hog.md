@@ -6,12 +6,16 @@ Tu Vivado 2022.2 trae los board files de la PYNQ-Z1 pero **no** los de la PYNQ-Z
 bloque ZYNQ7 PS se configura (DDR, MIO, relojes) con *Run Block Automation → Apply Board Preset*.
 Si no, tendrías que configurar a mano la DDR3 (MT41K256M16 RE-125) y los MIO.
 
-Instálalos desde Vivado: *Tools → Vivado Store → Boards* → busca **pynq-z2** → *Install*.
-Quedan en tu perfil (`%APPDATA%\Xilinx\Vivado\2022.2\xhub\...`), sin tocar la instalación.
+Los board files de la PYNQ-Z2 están **versionados en el repo**, en [boards/](../boards)
+(copiados del Vivado Store). No hay que instalar nada en Vivado:
 
-> ⚠️ Los boards del Store **solo los carga la GUI**. Vivado en modo batch (Hog por línea de
-> comandos) no los ve y falla con `Board 49-71 ... board_part definition was not found`.
-> Por eso en este proyecto **trabajamos desde la GUI** (sección 1.3).
+- [tcl/vivado_init.tcl](../tcl/vivado_init.tcl) registra `boards/` con `set_param board.repoPaths`
+  solo para el proceso de Vivado que lanza [hog.sh](../hog.sh).
+- `hog.conf` tiene `BOARD_PART_REPO_PATHS=boards`. Hog compara las rutas dentro del repo como
+  relativas, así que coincide en cualquier máquina (sin CRITICAL WARNING ni versión 0).
+
+> ¿Por qué no usar los boards del Store? Vivado en modo batch no los ve
+> (`Board 49-71 ... board_part definition was not found`), y su ruta es del perfil del usuario.
 
 Verifica en la consola Tcl de Vivado:
 
@@ -36,34 +40,33 @@ usando exactamente el nombre que devolvió el comando anterior.
   con la propiedad `top=`; aquí usamos el wrapper VHDL del BD: `BD/dma_sg_bd/hdl/dma_sg_bd_wrapper.vhd top=dma_sg_bd_wrapper`.
 - El lenguaje del proyecto es **VHDL** (`TARGET_LANGUAGE = VHDL` en `hog.conf`).
 
-## 1.3 Flujo de trabajo (GUI de Vivado 2022.2)
+## 1.3 Comandos (Git Bash, desde la raíz del repo)
 
-1. Abre `Projects/dma_sg/dma_sg.xpr` con **Vivado 2022.2**.
-2. Comprueba en *Settings → General* que *Project device* sea `pynq-z2`. Si no, en la consola Tcl:
-   `set_property board_part tul.com.tw:pynq-z2:part0:1.0 [current_project]`
-3. **Antes** de generar el bitstream, ejecuta en la consola Tcl (solo afecta a esa sesión):
+| Acción | Comando |
+|---|---|
+| Crear / recrear el proyecto | `./hog.sh CREATE dma_sg` |
+| Recrear + síntesis + implementación + bitstream + XSA | `./hog.sh WORKFLOW -recreate dma_sg` |
+| Ver todas las opciones | `./hog.sh HELP` |
 
-   ```tcl
-   set env(PATH) "C:/Xilinx/Vivado/2022.2/bin;$env(PATH)"
-   ```
+[hog.sh](../hog.sh) no toca nada fuera del repo: pone Vivado 2022.2 primero en el `PATH` **solo
+para su propio proceso** (Hog lanza otro `vivado` para exportar el XSA y debe ser 2022.2) y carga
+`tcl/vivado_init.tcl`.
 
-   ¿Por qué? Al terminar el bitstream, Hog exporta el XSA lanzando otro `vivado` que toma del
-   `PATH`. En esta máquina el primero del PATH es el 2022.1, que no puede abrir un proyecto 2022.2.
-4. *Generate Bitstream*. Los hooks de Hog se ejecutan solos y al final quedan:
-   - `bin/dma_sg-<versión>/`: `.bit`, `.xsa`, reportes de timing y utilización (nombre trazable a git).
-   - `Products/dma_sg_bd_wrapper.xsa`: copia con nombre fijo para Vitis
-     (la hace [Top/dma_sg/post-bitstream.tcl](../Top/dma_sg/post-bitstream.tcl)).
-5. Si el XSA no aparece en `Products/`, expórtalo a mano: *File → Export → Export Hardware →
-   Include bitstream* → `Products/dma_sg_bd_wrapper.xsa`.
+Resultados (carpetas ignoradas por git):
 
-Ambas carpetas (`bin/`, `Products/`) están ignoradas por git.
+- `bin/dma_sg-<versión>/`: `.bit`, `.xsa`, reportes de timing y utilización (nombre trazable a git).
+- `Products/dma_sg_bd_wrapper.xsa`: copia con nombre fijo para Vitis
+  (la hace [Top/dma_sg/post-bitstream.tcl](../Top/dma_sg/post-bitstream.tcl)).
 
-Cuando cambies el BD o añadas fuentes, usa los **botones de Hog** de la barra de herramientas
-para regenerar las listas y el `hog.conf`, revisa con `git diff` y haz commit **antes** de generar
-el bitstream: si el repo no está limpio, Hog marca la versión como 0 (bitstream "dirty").
+Reglas:
 
-> No ejecutes `source Hog/Tcl/launch.tcl` desde la consola de la GUI: termina con `exit` y
-> cierra Vivado.
+- **Haz commit antes del WORKFLOW**: si el repo no está limpio, Hog pone la versión en 0.
+- **Cierra cualquier Vivado** que tenga abierto `Projects/dma_sg` antes de `-recreate`
+  (si no, falla con `Failed to remove the directory ... dma_sg.runs`).
+- Para editar el BD, abre `Projects/dma_sg/dma_sg.xpr` en la GUI. Después usa los **botones
+  de Hog** para regenerar listas y `hog.conf`, revisa con `git diff` y haz commit.
+- No ejecutes `source Hog/Tcl/launch.tcl` desde la consola de la GUI: termina con `exit` y
+  cierra Vivado.
 
 ## 1.4 Regla de oro
 
