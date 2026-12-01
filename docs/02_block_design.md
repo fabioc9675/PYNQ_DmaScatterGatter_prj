@@ -18,11 +18,8 @@ Objetivo:
 
 ## Paso 0 – Abrir el proyecto
 
-```bash
-./run_hog.sh CREATE dma_sg
-```
-
-Abre `Projects/dma_sg/dma_sg.xpr` con Vivado 2022.2.
+Abre `Projects/dma_sg/dma_sg.xpr` con Vivado 2022.2 (ver
+[01_entorno_hog.md, sección 1.3](01_entorno_hog.md)).
 
 ## Paso 1 – Crear el block design en la carpeta correcta ⚠️
 
@@ -125,19 +122,17 @@ Si algún segmento aparece *Excluded* o *Unassigned*, asígnalo.
    Hog por defecto busca una entidad llamada `top_dma_sg`; la propiedad `top=` le dice que el
    top es otra entidad. Revisa siempre con `git diff` lo que Hog regeneró antes de hacer commit.
 4. Si cambias los puertos externos del BD, regenera el wrapper y haz commit del archivo actualizado.
-5. Commit, y prueba que todo se reconstruye desde cero:
+5. Commit antes de generar el bitstream (si no, Hog marca la versión como 0):
 
 ```bash
 git add -A .gitignore BD Top
 git commit -m "Add DMA SG loopback block design with VHDL wrapper as top"
-./run_hog.sh CREATE dma_sg
 ```
 
 ## Paso 10 – Bitstream y XSA
 
-```bash
-./run_hog.sh WORKFLOW -recreate dma_sg
-```
+Sigue la [sección 1.3 de 01_entorno_hog.md](01_entorno_hog.md): en la consola Tcl
+`set env(PATH) "C:/Xilinx/Vivado/2022.2/bin;$env(PATH)"` y luego *Generate Bitstream*.
 
 Hog exporta el XSA (fixed, con bitstream) a `bin/dma_sg-<versión>/` y el hook
 `Top/dma_sg/post-bitstream.tcl` lo copia a **`Products/dma_sg_bd_wrapper.xsa`**. Ese `.xsa` es
@@ -148,5 +143,6 @@ la entrada para Vitis en el siguiente capítulo.
 - [ ] El SG está habilitado (existe `M_AXI_SG`).
 - [ ] Los tres maestros del DMA ven la DDR en el Address Editor.
 - [ ] Las dos interrupciones llegan a `IRQ_F2P`.
-- [ ] `CREATE` desde un clon limpio reconstruye el proyecto sin errores.
+- [ ] Las listas y el `hog.conf` regenerados con los botones de Hog están en un commit.
+- [ ] `Products/dma_sg_bd_wrapper.xsa` existe y viene de un build limpio (`Products/xsa_version.txt`).
 - [ ] Bitstream generado sin violaciones de timing.
