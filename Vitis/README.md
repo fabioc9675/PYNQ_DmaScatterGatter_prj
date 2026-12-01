@@ -1,0 +1,50 @@
+# Vitis (bare-metal, PYNQ-Z2)
+
+Workspace de Vitis 2022.2. La **plataforma no se versiona**: se regenera desde el XSA con
+`platform.tcl`. La aplicación (`dma_sg_app/`) y su *system project* sí se versionan.
+
+## Requisito
+
+`../Products/dma_sg_bd_wrapper.xsa`, generado desde la raíz del repo con:
+
+```bash
+./hog.sh WORKFLOW -recreate dma_sg
+```
+
+## Crear plataforma y aplicación (Git Bash)
+
+```bash
+export PATH="/c/Xilinx/Vitis/2022.2/bin:$PATH"   # solo para esta terminal
+cd /c/GitHub/PYNQ_DmaScatterGatter_prj/Vitis
+xsct platform.tcl     # crea dma_sg_platform/ (standalone, ps7_cortexa9_0)
+xsct app.tcl          # crea dma_sg_app (1a vez) o la importa (clon nuevo)
+```
+
+> En Vitis 2022.2, `xsct` no acepta `-nodisp`.
+
+Cada vez que cambie el hardware (nuevo XSA), borra `dma_sg_platform/` y vuelve a correr
+`xsct platform.tcl`.
+
+## Compilar
+
+```bash
+xsct -eval "setws .; app build -name dma_sg_app"
+```
+
+O desde la GUI: *Vitis → File → Open Workspace →* esta carpeta `Vitis/`.
+
+## Ejecutar en la placa (JTAG)
+
+1. PYNQ-Z2 con el jumper de boot en **JTAG** y USB conectado (UART a 115200 8N1).
+2. En la GUI: clic derecho sobre `dma_sg_app_system` → *Run As → Launch Hardware*.
+   Vitis programa el bitstream, corre `ps7_init` y carga el `.elf`.
+
+## Estructura
+
+```
+platform.tcl         Regenera la plataforma desde el XSA
+app.tcl              Crea / importa la aplicación
+dma_sg_app/src/      Tu código (main.c, ...)
+dma_sg_app_system/   System project (lo usa la GUI para Run/Debug)
+dma_sg_platform/     Generado, ignorado por git
+```

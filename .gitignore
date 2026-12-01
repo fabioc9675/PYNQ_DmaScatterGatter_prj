@@ -111,10 +111,7 @@ _info
 **.qpg
 **.qtl
 
-## Vitis workspace (se regenera, solo versionamos sw/vitis/src)
-sw/vitis/workspace/
-.metadata/
-.analytics
+## Vitis: see Vitis/.gitignore
 *.xsa
 
 ## Build products (XSA copied by Top/dma_sg/post-bitstream.tcl)

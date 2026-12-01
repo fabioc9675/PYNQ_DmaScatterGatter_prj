@@ -146,9 +146,9 @@ la entrada para Vitis en el siguiente capítulo.
 
 ## Checklist antes de pasar a Vitis
 
-- [ ] El SG está habilitado (existe `M_AXI_SG`).
-- [ ] Los tres maestros del DMA ven la DDR en el Address Editor.
-- [ ] Las dos interrupciones llegan a `IRQ_F2P`.
-- [ ] Las listas y el `hog.conf` regenerados con los botones de Hog están en un commit.
-- [ ] `Products/dma_sg_bd_wrapper.xsa` existe y viene de un build limpio (`Products/xsa_version.txt`).
-- [ ] Bitstream generado sin violaciones de timing.
+- [x] El SG está habilitado (existe `M_AXI_SG`).
+- [x] Los tres maestros del DMA ven la DDR en el Address Editor.
+- [x] Las dos interrupciones llegan a `IRQ_F2P`.
+- [x] Las listas y el `hog.conf` regenerados con los botones de Hog están en un commit.
+- [x] `Products/dma_sg_bd_wrapper.xsa` existe y viene de un build limpio (`Products/xsa_version.txt`).
+- [x] Bitstream generado sin violaciones de timing.

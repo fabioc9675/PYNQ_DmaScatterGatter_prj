@@ -44,18 +44,24 @@ se regenera siempre desde `Top/` y `BD/`).
 ```
 Hog/                 Submódulo Hog (CERN), fijado a v10.58.0
 Top/dma_sg/          Definición del proyecto para Hog
-  hog.conf           Part, propiedades de síntesis/implementación
+  hog.conf           Part, board, propiedades de síntesis/implementación
   list/*.src         Lista de fuentes que Hog añade al proyecto
-BD/                  Block designs (solo se versiona el .bd)
-src/                 HDL propio (top del proyecto)
-sw/vitis/src/        Código de la aplicación bare-metal
+  post-bitstream.tcl Copia el XSA a Products/
+BD/                  Block design (.bd y wrapper VHDL versionados)
+boards/              Board files PYNQ-Z2 (para no depender de la instalación)
+tcl/vivado_init.tcl  Registra boards/ en el Vivado que lanza hog.sh
+hog.sh               Ejecuta Hog con Vivado 2022.2 (Git Bash)
+src/                 HDL propio (VHDL)
+Vitis/               Workspace Vitis: platform.tcl, app.tcl, dma_sg_app/
 docs/                Guía paso a paso
 ```
+
+Carpetas generadas (ignoradas): `Projects/`, `bin/`, `Products/`, `Vitis/dma_sg_platform/`.
 
 ## Guía
 
 1. [Teoría: ¿qué es Scatter-Gather?](docs/00_teoria_sg.md)
 2. [Entorno y flujo con Hog](docs/01_entorno_hog.md)
 3. [Block design (lo haces tú)](docs/02_block_design.md)
-4. Aplicación Vitis bare-metal — *próximamente*
+4. [Aplicación Vitis bare-metal](docs/03_vitis_baremetal.md) ([Vitis/README.md](Vitis/README.md))
 5. Prueba con PYNQ — *próximamente*

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="ASCII"?>
+<sdkproject:SdkProject xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:sdkproject="http://www.xilinx.com/sdkproject" name="dma_sg_app" location="C:/GitHub/PYNQ_DmaScatterGatter_prj/Vitis/dma_sg_app" platform="C:/GitHub/PYNQ_DmaScatterGatter_prj/Vitis/dma_sg_platform/export/dma_sg_platform/dma_sg_platform.xpfm" platformUID="vendor:lib:dma_sg_bd:1.0(custom)" systemProject="dma_sg_app_system" sysConfig="dma_sg_platform" runtime="C/C++" cpu="standalone_domain" cpuInstance="ps7_cortexa9_0" os="standalone" mssSignature="eae7cd6f6a755fb134e32bddea2aa49a">
+  <configuration name="Debug" id="xilinx.gnu.armv7.exe.debug.795798307" dirty="true">
+    <configBuildOptions xsi:type="sdkproject:SdkOptions"/>
+    <lastBuildOptions xsi:type="sdkproject:SdkOptions"/>
+  </configuration>
+  <configuration name="Release" id="xilinx.gnu.armv7.exe.release.1016456083" dirty="true">
+    <configBuildOptions xsi:type="sdkproject:SdkOptions"/>
+  </configuration>
+  <template appTemplateName="empty_application"/>
+</sdkproject:SdkProject>
