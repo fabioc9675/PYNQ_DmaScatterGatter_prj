@@ -25,12 +25,14 @@ usando exactamente el nombre que devolvió el comando anterior.
 - El proyecto `.xpr` **no se versiona**. Lo que se versiona es la *receta*:
   - `Top/<proyecto>/hog.conf` → part, board, propiedades de runs.
   - `Top/<proyecto>/list/*.src` → qué archivos entran al proyecto.
-  - Los propios fuentes: `BD/…/*.bd`, `src/*.v`, `.xci`, `.xdc`…
+  - Los propios fuentes: `BD/…/*.bd`, `src/*.vhd`, `.xci`, `.xdc`…
 - `CREATE` regenera el proyecto desde cero en `Projects/<proyecto>/`.
 - Hog embebe en el bitstream la versión (tag `vX.Y.Z`) y el hash de git: así cualquier
   bitstream es trazable al commit exacto que lo generó. Por eso Hog exige que exista al menos un
   tag `v0.0.0` y prefiere que el repo esté limpio (sin cambios sin commit) al sintetizar.
-- El top por defecto se llama **`top_<proyecto>`** → en nuestro caso `top_dma_sg`.
+- El top por defecto se llama **`top_<proyecto>`** (`top_dma_sg`). Se puede cambiar en la lista
+  con la propiedad `top=`; aquí usamos el wrapper VHDL del BD: `BD/dma_sg_bd/hdl/dma_sg_bd_wrapper.vhd top=dma_sg_bd_wrapper`.
+- El lenguaje del proyecto es **VHDL** (`TARGET_LANGUAGE = VHDL` en `hog.conf`).
 
 ## 1.3 Comandos útiles (Windows)
 

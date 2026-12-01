@@ -22,9 +22,17 @@
 IP/*/*
 !IP/*/*.xci*
 
-# Block designs: BD/<bd_name>/<bd_name>.bd (solo se versiona el .bd)
-BD/*/*
-!BD/*/*.bd
+# Block designs: solo se versionan el .bd y el wrapper VHDL
+# (BD/ en mayuscula: en Linux git distingue mayusculas)
+# Ignorar todo dentro de dma_sg_bd
+BD/dma_sg_bd/*
+# Re-incluir el directorio hdl
+!BD/dma_sg_bd/hdl/
+# Ignorar todo dentro de hdl
+BD/dma_sg_bd/hdl/*
+# Re-incluir los archivos deseados
+!BD/dma_sg_bd/hdl/dma_sg_bd_wrapper.vhd
+!BD/dma_sg_bd/dma_sg_bd.bd
 
 ## OS
 .DS_Store

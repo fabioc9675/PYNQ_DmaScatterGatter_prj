@@ -107,14 +107,25 @@ Si algún segmento aparece *Excluded* o *Unassigned*, asígnalo.
 
 ## Paso 9 – Top del proyecto y registro en Hog
 
-1. Descomenta en [Top/dma_sg/list/bd.src](../Top/dma_sg/list/bd.src) la línea
-   `BD/dma_sg_bd/dma_sg_bd.bd`.
-2. Hog espera un top llamado `top_dma_sg`. Escríbelo tú en `src/top_dma_sg.v`: un módulo con
-   los mismos puertos que el wrapper (`DDR_*`, `FIXED_IO_*`) que instancia `dma_sg_bd`.
-   Tip: *clic derecho sobre el BD → Create HDL Wrapper* y usa el archivo generado como plantilla
-   (pero el que versionas es el tuyo en `src/`).
-3. Crea `Top/dma_sg/list/top.src` con la línea `src/top_dma_sg.v`.
-4. Commit, y prueba que todo se reconstruye desde cero:
+1. El `.bd` ya está fuera de `Projects/` (paso 1), así que Hog lo puede listar.
+2. El top del proyecto es el **wrapper VHDL** del BD, versionado en su lugar de origen:
+   - *Clic derecho sobre el BD → Create HDL Wrapper → "Let Vivado manage wrapper..."*.
+     Vivado lo genera en `BD/dma_sg_bd/hdl/dma_sg_bd_wrapper.vhd`.
+   - En `.gitignore` se ignora todo lo generado del BD **excepto** el `.bd` y ese wrapper
+     (ojo: los patrones deben escribir `BD/` en mayúscula; en Linux git distingue mayúsculas).
+3. Marca el wrapper como top en Vivado y usa los **botones de Hog** de la barra de herramientas
+   para regenerar las listas y el `hog.conf` a partir del proyecto abierto. Hog crea:
+
+   ```
+   Top/dma_sg/list/ips.src             BD/dma_sg_bd/dma_sg_bd.bd
+   Top/dma_sg/list/xil_defaultlib.src  BD/dma_sg_bd/hdl/dma_sg_bd_wrapper.vhd top=dma_sg_bd_wrapper 93
+   ```
+
+   El nombre del `.src` es la librería VHDL (`xil_defaultlib`); `93` es el estándar VHDL.
+   Hog por defecto busca una entidad llamada `top_dma_sg`; la propiedad `top=` le dice que el
+   top es otra entidad. Revisa siempre con `git diff` lo que Hog regeneró antes de hacer commit.
+4. Si cambias los puertos externos del BD, regenera el wrapper y haz commit del archivo actualizado.
+5. Commit, y prueba que todo se reconstruye desde cero:
 
 ```powershell
 git add BD Top src
