@@ -26,13 +26,16 @@ git submodule update --init
 
 ## Crear el proyecto de Vivado con Hog
 
-En Windows (PowerShell o Git Bash), desde la raíz del repo:
+Desde la raíz del repo, en **Git Bash** (Windows) o Linux:
 
-```powershell
-C:\Xilinx\Vivado\2022.2\bin\vivado.bat -mode batch -notrace -source Hog/Tcl/launch.tcl -tclargs CREATE dma_sg
+```bash
+./run_hog.sh CREATE dma_sg                 # crear / recrear el proyecto
+./run_hog.sh WORKFLOW -recreate dma_sg     # recrear + bitstream + XSA
 ```
 
-En Linux: `./Hog/Do CREATE dma_sg`.
+`run_hog.sh` fuerza Vivado 2022.2 en el PATH. El XSA queda en `Products/dma_sg_bd_wrapper.xsa`.
+Los board files de la PYNQ-Z2 deben estar en la instalación de Vivado (ver
+[docs/01_entorno_hog.md](docs/01_entorno_hog.md)).
 
 El proyecto queda en `Projects/dma_sg/dma_sg.xpr` (carpeta ignorada por git: **nunca se versiona**;
 se regenera siempre desde `Top/` y `BD/`).

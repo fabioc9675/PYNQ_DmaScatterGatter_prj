@@ -7,9 +7,23 @@ bloque ZYNQ7 PS se configura (DDR, MIO, relojes) con *Run Block Automation → A
 Si no, tendrías que configurar a mano la DDR3 (MT41K256M16 RE-125) y los MIO.
 
 Opción A – desde Vivado: *Tools → Vivado Store → Boards* → busca **pynq-z2** → *Install*.
+Los guarda en tu perfil (`%APPDATA%\Xilinx\Vivado\2022.2\xhub\...`).
 
-Opción B – manual: descarga los board files de TUL (`pynq-z2.zip`) y descomprímelos en
-`C:\Xilinx\Vivado\2022.2\data\boards\board_files\` (debe quedar `...\board_files\pynq-z2\A.0\board.xml`).
+> ⚠️ Los boards del Store **solo los carga la GUI**. Vivado en modo batch (Hog por comando) no
+> los ve y falla con `Board 49-71 ... board_part definition was not found`. Si usas
+> `set_param board.repoPaths` en un `Vivado_init.tcl`, la ruta queda guardada en el proyecto y
+> Hog reporta un CRITICAL WARNING (`BOARD_PART_REPO_PATHS ... does not match hog.conf`) y pone
+> la versión del firmware en 0. Para el flujo por comando usa la opción B.
+
+Opción B – en la instalación de Vivado (**recomendada para el flujo por comando**): copia los
+board files a `C:\Xilinx\Vivado\2022.2\data\boards\board_files\` de modo que quede
+`...\board_files\pynq-z2\A.0\board.xml`. Si ya los instalaste desde el Store, cópialos de ahí
+(Git Bash):
+
+```bash
+cp -r "$APPDATA/Xilinx/Vivado/2022.2/xhub/board_store/xilinx_board_store/XilinxBoardStore/Vivado/2022.2/boards/TUL/pynq-z2/A.0/1.0/." \
+      /c/Xilinx/Vivado/2022.2/data/boards/board_files/pynq-z2/A.0/
+```
 
 Verifica en la consola Tcl de Vivado:
 
@@ -34,22 +48,28 @@ usando exactamente el nombre que devolvió el comando anterior.
   con la propiedad `top=`; aquí usamos el wrapper VHDL del BD: `BD/dma_sg_bd/hdl/dma_sg_bd_wrapper.vhd top=dma_sg_bd_wrapper`.
 - El lenguaje del proyecto es **VHDL** (`TARGET_LANGUAGE = VHDL` en `hog.conf`).
 
-## 1.3 Comandos útiles (Windows)
+## 1.3 Comandos (Git Bash)
 
-Define un alias en PowerShell para no repetir la ruta:
-
-```powershell
-function hog { & C:\Xilinx\Vivado\2022.2\bin\vivado.bat -mode batch -notrace -nojournal -nolog -source Hog/Tcl/launch.tcl -tclargs @args }
-```
+Usa el script [run_hog.sh](../run_hog.sh) desde la raíz del repo. Pone Vivado/Vitis **2022.2**
+primero en el `PATH` (importante: Hog lanza otras instancias de `vivado` para exportar el XSA, y
+si el PATH apunta a otra versión, falla).
 
 | Acción | Comando |
 |---|---|
-| Crear / recrear proyecto | `hog CREATE dma_sg` |
-| Síntesis + implementación + bitstream | `hog WORKFLOW dma_sg` |
-| Solo síntesis | `hog SYNTH dma_sg` |
-| Ver todas las opciones | `hog HELP` |
+| Crear / recrear proyecto | `./run_hog.sh CREATE dma_sg` |
+| Recrear + síntesis + implementación + bitstream + XSA | `./run_hog.sh WORKFLOW -recreate dma_sg` |
+| Solo síntesis | `./run_hog.sh SYNTH dma_sg` |
+| Ver todas las opciones | `./run_hog.sh HELP` |
 
-Los resultados (bit, xsa, reportes) quedan en `bin/` (ignorada por git).
+> Sin `-recreate`, `WORKFLOW` abre el `.xpr` existente tal cual (no lo regenera desde las listas).
+
+Resultados:
+
+- `bin/dma_sg-<versión>/`: `.bit`, `.xsa`, reportes de timing y utilización (nombre trazable a git).
+- `Products/dma_sg_bd_wrapper.xsa`: copia con nombre fijo para Vitis
+  (la hace [Top/dma_sg/post-bitstream.tcl](../Top/dma_sg/post-bitstream.tcl)).
+
+Ambas carpetas están ignoradas por git.
 
 También puedes abrir `Projects/dma_sg/dma_sg.xpr` en la GUI y trabajar normal: Hog instala hooks
 que verifican, al sintetizar, que las listas coinciden con el proyecto.

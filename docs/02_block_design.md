@@ -18,8 +18,8 @@ Objetivo:
 
 ## Paso 0 – Abrir el proyecto
 
-```powershell
-C:\Xilinx\Vivado\2022.2\bin\vivado.bat -mode batch -notrace -source Hog/Tcl/launch.tcl -tclargs CREATE dma_sg
+```bash
+./run_hog.sh CREATE dma_sg
 ```
 
 Abre `Projects/dma_sg/dma_sg.xpr` con Vivado 2022.2.
@@ -127,20 +127,21 @@ Si algún segmento aparece *Excluded* o *Unassigned*, asígnalo.
 4. Si cambias los puertos externos del BD, regenera el wrapper y haz commit del archivo actualizado.
 5. Commit, y prueba que todo se reconstruye desde cero:
 
-```powershell
-git add BD Top src
-git commit -m "Block design DMA SG loopback"
-C:\Xilinx\Vivado\2022.2\bin\vivado.bat -mode batch -notrace -source Hog/Tcl/launch.tcl -tclargs CREATE dma_sg
+```bash
+git add -A .gitignore BD Top
+git commit -m "Add DMA SG loopback block design with VHDL wrapper as top"
+./run_hog.sh CREATE dma_sg
 ```
 
 ## Paso 10 – Bitstream y XSA
 
-```powershell
-C:\Xilinx\Vivado\2022.2\bin\vivado.bat -mode batch -notrace -source Hog/Tcl/launch.tcl -tclargs WORKFLOW dma_sg
+```bash
+./run_hog.sh WORKFLOW -recreate dma_sg
 ```
 
-Al final, en la GUI: *File → Export → Export Hardware → Include bitstream* → guarda el `.xsa`
-en `bin/` (o donde te indique Hog). Ese `.xsa` es la entrada para Vitis en el siguiente capítulo.
+Hog exporta el XSA (fixed, con bitstream) a `bin/dma_sg-<versión>/` y el hook
+`Top/dma_sg/post-bitstream.tcl` lo copia a **`Products/dma_sg_bd_wrapper.xsa`**. Ese `.xsa` es
+la entrada para Vitis en el siguiente capítulo.
 
 ## Checklist antes de pasar a Vitis
 
