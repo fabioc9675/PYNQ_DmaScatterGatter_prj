@@ -447,7 +447,7 @@ xsct.bat -eval "setws .; app build -name dma_sg_app"
 
 ### Ejecutar y qué esperar
 
-Ejecuta por JTAG (ver [Vitis/README.md](../Vitis/README.md)) con un terminal serie a 115200.
+Con la placa en modo JTAG y un terminal serie abierto a 115200, desde `Vitis/` ejecuta `xsct.bat run.tcl` (ver [Vitis/README.md](../Vitis/README.md)).
 La salida debería ser parecida a:
 
 ```

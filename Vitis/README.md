@@ -36,9 +36,16 @@ O desde la GUI: *Vitis → File → Open Workspace →* esta carpeta `Vitis/`.
 
 ## Ejecutar en la placa (JTAG)
 
-1. PYNQ-Z2 con el jumper de boot en **JTAG** y USB conectado (UART a 115200 8N1).
-2. En la GUI: clic derecho sobre `dma_sg_app_system` → *Run As → Launch Hardware*.
-   Vitis programa el bitstream, corre `ps7_init` y carga el `.elf`.
+1. PYNQ-Z2 con el jumper de boot en **JTAG**, USB conectado y encendida.
+2. Abre un terminal serie en el COM de la placa a **115200 8N1** (PuTTY, por ejemplo).
+3. Desde esta carpeta, en Git Bash:
+
+   ```bash
+   xsct.bat run.tcl
+   ```
+
+   `run.tcl` hace lo mismo que *Run As → Launch Hardware* de la GUI: resetea el sistema,
+   programa el bitstream, corre `ps7_init` y descarga y ejecuta el `.elf` en el CPU0.
 
 ## Estructura
 
