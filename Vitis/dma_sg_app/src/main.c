@@ -12,6 +12,9 @@
 #include "xil_printf.h"
 #include "xstatus.h"
 
+#include "xscugic.h"
+#include "xil_exception.h"
+
 /* ---------------------------------------------------------------------- */
 /* Memory map (DDR: 0x0010_0000 .. 0x1FFF_FFFF, program at the start)      */
 /* ---------------------------------------------------------------------- */
@@ -32,18 +35,42 @@ static XAxiDma AxiDma;
 
 static int setup_rx(XAxiDma *dma);
 static int setup_tx_and_send(XAxiDma *dma);
-static int wait_done(XAxiDma_BdRing *ring, int expected, const char *name);
 static int check_data(void);
+
+/* ---------------------------------------------------------------------- */
+/* Stage 2: interrupts                                                    */
+/* ---------------------------------------------------------------------- */
+#define INTC_DEVICE_ID XPAR_SCUGIC_SINGLE_DEVICE_ID
+#define TX_INTR_ID XPAR_FABRIC_AXIDMA_0_MM2S_INTROUT_VEC_ID /* 61 */
+#define RX_INTR_ID XPAR_FABRIC_AXIDMA_0_S2MM_INTROUT_VEC_ID /* 62 */
+
+/* Interrupt coalescing: one interrupt every COALESCE_COUNT completed
+   descriptors (1..255). Try 1 and NUM_PKTS and compare the counters. */
+#define COALESCE_COUNT NUM_PKTS
+
+static XScuGic Intc;
+
+/* Shared between the ISRs and main(): must be volatile */
+static volatile int tx_done = 0;
+static volatile int rx_done = 0;
+static volatile int tx_irqs = 0;
+static volatile int rx_irqs = 0;
+static volatile int dma_error = 0;
+
+static int setup_intr(XAxiDma *dma);
+static void tx_isr(void *callback);
+static void rx_isr(void *callback);
 
 int main(void)
 {
     XAxiDma_Config *cfg;
+    u32 timeout = POLL_TIMEOUT;
     int status;
 
-    xil_printf("\r\n=== AXI DMA SG loopback (polling) ===\r\n");
+    xil_printf("\r\n=== AXI DMA SG loopback (interrupts) ===\r\n");
 
     /* 1. Initialize the driver and make sure the core has SG enabled */
-    cfg = XAxiDma_LookupConfig(XPAR_AXI_DMA_0_DEVICE_ID);
+    cfg = XAxiDma_LookupConfig(XPAR_AXIDMA_0_DEVICE_ID);
     if (cfg == NULL)
     {
         xil_printf("ERROR: no config for DMA %d\r\n", XPAR_AXIDMA_0_DEVICE_ID);
@@ -61,15 +88,21 @@ int main(void)
         return XST_FAILURE;
     }
 
-    /* 2. RX first: the receiver must be ready before data leaves MM2S */
+    /* 2. Interrupt controller BEFORE starting the DMA */
+    status = setup_intr(&AxiDma);
+    if (status != XST_SUCCESS)
+    {
+        xil_printf("ERROR: setup_intr failed\r\n");
+        return XST_FAILURE;
+    }
+
+    /* 3. RX first, then TX (same as stage 1) */
     status = setup_rx(&AxiDma);
     if (status != XST_SUCCESS)
     {
         xil_printf("ERROR: setup_rx failed\r\n");
         return XST_FAILURE;
     }
-
-    /* 3. Fill TX buffers and start the TX chain */
     status = setup_tx_and_send(&AxiDma);
     if (status != XST_SUCCESS)
     {
@@ -77,15 +110,24 @@ int main(void)
         return XST_FAILURE;
     }
 
-    /* 4. Poll until all descriptors are completed by the hardware */
-    if (wait_done(XAxiDma_GetTxRing(&AxiDma), NUM_PKTS, "TX") != XST_SUCCESS)
+    /* 4. The CPU is free now: the ISRs count the completed descriptors */
+    while ((tx_done < NUM_PKTS || rx_done < NUM_PKTS) && !dma_error)
     {
+        if (--timeout == 0)
+        {
+            xil_printf("TIMEOUT: TX %d/%d, RX %d/%d\r\n",
+                       tx_done, NUM_PKTS, rx_done, NUM_PKTS);
+            return XST_FAILURE;
+        }
+    }
+    if (dma_error)
+    {
+        xil_printf("ERROR: the DMA reported an error\r\n");
         return XST_FAILURE;
     }
-    if (wait_done(XAxiDma_GetRxRing(&AxiDma), NUM_PKTS, "RX") != XST_SUCCESS)
-    {
-        return XST_FAILURE;
-    }
+
+    xil_printf("TX: %d descriptors, %d interrupts\r\n", tx_done, tx_irqs);
+    xil_printf("RX: %d descriptors, %d interrupts\r\n", rx_done, rx_irqs);
 
     /* 5. Compare received data with sent data */
     if (check_data() != XST_SUCCESS)
@@ -180,6 +222,15 @@ static int setup_rx(XAxiDma *dma)
         return XST_FAILURE;
     }
 
+    /* Stage 2: enable interrupts with coalescing, before starting */
+    status = XAxiDma_BdRingSetCoalesce(ring, COALESCE_COUNT, 0);
+    if (status != XST_SUCCESS)
+    {
+        xil_printf("SetCoalesce failed (%d)\r\n", status);
+        return XST_FAILURE;
+    }
+    XAxiDma_BdRingIntEnable(ring, XAXIDMA_IRQ_ALL_MASK);
+
     /* ... and start: writes CURDESC, DMACR.RS=1 and TAILDESC */
     status = XAxiDma_BdRingStart(ring);
     if (status != XST_SUCCESS)
@@ -270,6 +321,15 @@ static int setup_tx_and_send(XAxiDma *dma)
         return XST_FAILURE;
     }
 
+    /* Stage 2: enable interrupts with coalescing, before starting */
+    status = XAxiDma_BdRingSetCoalesce(ring, COALESCE_COUNT, 0);
+    if (status != XST_SUCCESS)
+    {
+        xil_printf("SetCoalesce failed (%d)\r\n", status);
+        return XST_FAILURE;
+    }
+    XAxiDma_BdRingIntEnable(ring, XAXIDMA_IRQ_ALL_MASK);
+
     status = XAxiDma_BdRingStart(ring);
     if (status != XST_SUCCESS)
     {
@@ -278,65 +338,6 @@ static int setup_tx_and_send(XAxiDma *dma)
     }
 
     xil_printf("TX ring: %d descriptors sent\r\n", NUM_PKTS);
-    return XST_SUCCESS;
-}
-
-/* ---------------------------------------------------------------------- */
-/* Poll a ring until 'expected' descriptors are completed                 */
-/* ---------------------------------------------------------------------- */
-static int wait_done(XAxiDma_BdRing *ring, int expected, const char *name)
-{
-    XAxiDma_Bd *bd_first;
-    XAxiDma_Bd *bd;
-    u32 timeout = POLL_TIMEOUT;
-    int done = 0;
-    int n;
-    int i;
-
-    while (done < expected)
-    {
-        /* Descriptors the HW has finished (Cmplt bit set) */
-        n = XAxiDma_BdRingFromHw(ring, XAXIDMA_ALL_BDS, &bd_first);
-
-        if (n == 0)
-        {
-            if (--timeout == 0)
-            {
-                xil_printf("%s: TIMEOUT, only %d/%d completed\r\n",
-                           name, done, expected);
-                return XST_FAILURE;
-            }
-            continue;
-        }
-
-        bd = bd_first;
-        for (i = 0; i < n; i++)
-        {
-            u32 sts = XAxiDma_BdGetSts(bd);
-            u32 len = XAxiDma_BdGetActualLength(bd, ring->MaxTransferLen);
-
-            if ((sts & XAXIDMA_BD_STS_ALL_ERR_MASK) ||
-                !(sts & XAXIDMA_BD_STS_COMPLETE_MASK))
-            {
-                xil_printf("%s: BD error, status 0x%08x\r\n", name, sts);
-                return XST_FAILURE;
-            }
-            xil_printf("%s BD %d: buf 0x%08x, %d bytes, status 0x%08x\r\n",
-                       name, done + i, (u32)XAxiDma_BdGetId(bd), len, sts);
-
-            bd = (XAxiDma_Bd *)XAxiDma_BdRingNext(ring, bd);
-        }
-
-        /* Give the descriptors back to the ring so they can be reused */
-        if (XAxiDma_BdRingFree(ring, n, bd_first) != XST_SUCCESS)
-        {
-            xil_printf("%s: BdRingFree failed\r\n", name);
-            return XST_FAILURE;
-        }
-        done += n;
-    }
-
-    xil_printf("%s: %d/%d descriptors completed\r\n", name, done, expected);
     return XST_SUCCESS;
 }
 
@@ -367,4 +368,112 @@ static int check_data(void)
     }
     xil_printf("check_data: %d errors\r\n", errors);
     return (errors == 0) ? XST_SUCCESS : XST_FAILURE;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Stage 2: interrupt handling                                            */
+/* ---------------------------------------------------------------------- */
+
+/* Common work for both channels: acknowledge, collect finished BDs */
+static void handle_ring_irq(XAxiDma_BdRing *ring, volatile int *done,
+                            volatile int *irqs)
+{
+    XAxiDma_Bd *bd_first;
+    XAxiDma_Bd *bd;
+    u32 irq;
+    int n;
+    int i;
+
+    /* Which interrupt bits are set in DMASR, then clear them (write 1) */
+    irq = XAxiDma_BdRingGetIrq(ring);
+    XAxiDma_BdRingAckIrq(ring, irq);
+    (*irqs)++;
+
+    if (irq & XAXIDMA_IRQ_ERROR_MASK)
+    {
+        dma_error = 1;
+        return;
+    }
+    if (!(irq & (XAXIDMA_IRQ_IOC_MASK | XAXIDMA_IRQ_DELAY_MASK)))
+    {
+        return;
+    }
+
+    /* Same as stage 1 polling, but only when the HW tells us to */
+    n = XAxiDma_BdRingFromHw(ring, XAXIDMA_ALL_BDS, &bd_first);
+    bd = bd_first;
+    for (i = 0; i < n; i++)
+    {
+        u32 sts = XAxiDma_BdGetSts(bd);
+        if ((sts & XAXIDMA_BD_STS_ALL_ERR_MASK) ||
+            !(sts & XAXIDMA_BD_STS_COMPLETE_MASK))
+        {
+            dma_error = 1;
+        }
+        bd = (XAxiDma_Bd *)XAxiDma_BdRingNext(ring, bd);
+    }
+    if (n > 0)
+    {
+        XAxiDma_BdRingFree(ring, n, bd_first);
+        *done += n;
+    }
+}
+
+static void tx_isr(void *callback)
+{
+    handle_ring_irq((XAxiDma_BdRing *)callback, &tx_done, &tx_irqs);
+}
+
+static void rx_isr(void *callback)
+{
+    handle_ring_irq((XAxiDma_BdRing *)callback, &rx_done, &rx_irqs);
+}
+
+/* GIC: connect IDs 61 (MM2S) and 62 (S2MM) and enable CPU interrupts */
+static int setup_intr(XAxiDma *dma)
+{
+    XScuGic_Config *cfg;
+    int status;
+
+    cfg = XScuGic_LookupConfig(INTC_DEVICE_ID);
+    if (cfg == NULL)
+    {
+        return XST_FAILURE;
+    }
+    status = XScuGic_CfgInitialize(&Intc, cfg, cfg->CpuBaseAddress);
+    if (status != XST_SUCCESS)
+    {
+        return XST_FAILURE;
+    }
+
+    /* Priority 0xA0, rising-edge trigger (0x3) */
+    XScuGic_SetPriorityTriggerType(&Intc, TX_INTR_ID, 0xA0, 0x3);
+    XScuGic_SetPriorityTriggerType(&Intc, RX_INTR_ID, 0xA0, 0x3);
+
+    /* The ring pointer is passed to the ISR as 'callback' */
+    status = XScuGic_Connect(&Intc, TX_INTR_ID, (Xil_InterruptHandler)tx_isr,
+                             XAxiDma_GetTxRing(dma));
+    if (status != XST_SUCCESS)
+    {
+        return XST_FAILURE;
+    }
+    status = XScuGic_Connect(&Intc, RX_INTR_ID, (Xil_InterruptHandler)rx_isr,
+                             XAxiDma_GetRxRing(dma));
+    if (status != XST_SUCCESS)
+    {
+        return XST_FAILURE;
+    }
+    XScuGic_Enable(&Intc, TX_INTR_ID);
+    XScuGic_Enable(&Intc, RX_INTR_ID);
+
+    /* Route the ARM IRQ exception to the GIC driver and enable it */
+    Xil_ExceptionInit();
+    Xil_ExceptionRegisterHandler(XIL_EXCEPTION_ID_INT,
+                                 (Xil_ExceptionHandler)XScuGic_InterruptHandler,
+                                 &Intc);
+    Xil_ExceptionEnable();
+
+    xil_printf("GIC: TX IRQ %d, RX IRQ %d, coalescing %d\r\n",
+               TX_INTR_ID, RX_INTR_ID, COALESCE_COUNT);
+    return XST_SUCCESS;
 }
