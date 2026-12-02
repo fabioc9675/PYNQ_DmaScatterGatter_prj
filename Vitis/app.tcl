@@ -1,7 +1,7 @@
 #
 # Set up the bare-metal application in this Vitis workspace.
 # Run after platform.tcl (Git Bash, from this Vitis/ folder):
-#   xsct app.tcl
+#   xsct.bat app.tcl
 #
 # - First time: creates dma_sg_app (Empty Application in C).
 # - Fresh clone: dma_sg_app/ already exists in git, so it is imported into
@@ -24,5 +24,5 @@ if {[file exists dma_sg_app/.project]} {
     -template {Empty Application(C)}
 }
 
-# Build with: xsct -eval "setws .; app build -name dma_sg_app"
+# Build with: xsct.bat -eval "setws .; app build -name dma_sg_app"
 # (or from the Vitis GUI: File > Open Workspace > this Vitis/ folder)

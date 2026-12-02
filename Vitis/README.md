@@ -16,19 +16,20 @@ Workspace de Vitis 2022.2. La **plataforma no se versiona**: se regenera desde e
 ```bash
 export PATH="/c/Xilinx/Vitis/2022.2/bin:$PATH"   # solo para esta terminal
 cd /c/GitHub/PYNQ_DmaScatterGatter_prj/Vitis
-xsct platform.tcl     # crea dma_sg_platform/ (standalone, ps7_cortexa9_0)
-xsct app.tcl          # crea dma_sg_app (1a vez) o la importa (clon nuevo)
+xsct.bat platform.tcl     # crea dma_sg_platform/ (standalone, ps7_cortexa9_0)
+xsct.bat app.tcl          # crea dma_sg_app (1a vez) o la importa (clon nuevo)
 ```
 
-> En Vitis 2022.2, `xsct` no acepta `-nodisp`.
+> En Git Bash usa siempre **`xsct.bat`**: `xsct` (sin `.bat`) es el script de Linux y falla
+> con `xlsclients is not available`. En Vitis 2022.2 tampoco existe la opción `-nodisp`.
 
 Cada vez que cambie el hardware (nuevo XSA), borra `dma_sg_platform/` y vuelve a correr
-`xsct platform.tcl`.
+`xsct.bat platform.tcl`.
 
 ## Compilar
 
 ```bash
-xsct -eval "setws .; app build -name dma_sg_app"
+xsct.bat -eval "setws .; app build -name dma_sg_app"
 ```
 
 O desde la GUI: *Vitis → File → Open Workspace →* esta carpeta `Vitis/`.

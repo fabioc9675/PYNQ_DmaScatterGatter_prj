@@ -6,7 +6,7 @@ la etapa 1 tienes un programa completo que compila.
 
 ## 3.0 Preparar el workspace
 
-Sigue [Vitis/README.md](../Vitis/README.md): `xsct platform.tcl` y `xsct app.tcl`.
+Sigue [Vitis/README.md](../Vitis/README.md): `xsct.bat platform.tcl` y `xsct.bat app.tcl`.
 
 Datos de tu hardware (salen de `xparameters.h` del BSP):
 
@@ -442,7 +442,7 @@ En Git Bash:
 ```bash
 cd /c/GitHub/PYNQ_DmaScatterGatter_prj/Vitis
 export PATH="/c/Xilinx/Vitis/2022.2/bin:$PATH"
-xsct -eval "setws .; app build -name dma_sg_app"
+xsct.bat -eval "setws .; app build -name dma_sg_app"
 ```
 
 ### Ejecutar y qué esperar

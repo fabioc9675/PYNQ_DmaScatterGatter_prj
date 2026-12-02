@@ -3,7 +3,7 @@
 #
 # Usage (Git Bash, from this Vitis/ folder):
 #   export PATH="/c/Xilinx/Vitis/2022.2/bin:$PATH"   # only for this shell
-#   xsct -nodisp platform.tcl
+#   xsct.bat platform.tcl
 #
 # OR launch xsct from this folder and run:
 #   source platform.tcl
