@@ -1297,21 +1297,20 @@ En `setup_tx_and_send()`, reemplaza el doble bucle del patrón y el `Xil_DCacheF
 
 ### Cambio 9 — SOF solo en el primero, EOF solo en el último
 
-En `setup_tx_and_send()`, reemplaza la llamada `XAxiDma_BdSetCtrl(bd, XAXIDMA_BD_CTRL_TXSOF_MASK | XAXIDMA_BD_CTRL_TXEOF_MASK);` (con su comentario) por esto. **Este es el cambio clave de la etapa**: ahora los 8 descriptores forman un solo paquete AXI-Stream, y `TLAST` sale solo al final del último.
+En `setup_tx_and_send()`, reemplaza la llamada `XAxiDma_BdSetCtrl(bd, XAXIDMA_BD_CTRL_TXSOF_MASK | XAXIDMA_BD_CTRL_TXEOF_MASK);` (con su comentario) por esto, **fuera** del `if` de error que está justo arriba (después de su `}`).
+**Este es el cambio clave de la etapa**: ahora los 8 descriptores forman un solo paquete AXI-Stream, y `TLAST` sale solo al final del último.
 
 ```c
         /* Stage 3: ONE packet over all descriptors:
            SOF only on the first one, EOF only on the last one */
-        {
-            u32 ctrl = 0;
-            if (p == 0) {
-                ctrl |= XAXIDMA_BD_CTRL_TXSOF_MASK;
-            }
-            if (p == NUM_PKTS - 1) {
-                ctrl |= XAXIDMA_BD_CTRL_TXEOF_MASK;
-            }
-            XAxiDma_BdSetCtrl(bd, ctrl);
+        u32 ctrl = 0;
+        if (p == 0) {
+            ctrl |= XAXIDMA_BD_CTRL_TXSOF_MASK;
         }
+        if (p == NUM_PKTS - 1) {
+            ctrl |= XAXIDMA_BD_CTRL_TXEOF_MASK;
+        }
+        XAxiDma_BdSetCtrl(bd, ctrl);
 ```
 
 ### Cambio 10 — Mostrar los descriptores RX
@@ -1711,16 +1710,14 @@ static int setup_tx_and_send(XAxiDma *dma)
         }
         /* Stage 3: ONE packet over all descriptors:
            SOF only on the first one, EOF only on the last one */
-        {
-            u32 ctrl = 0;
-            if (p == 0) {
-                ctrl |= XAXIDMA_BD_CTRL_TXSOF_MASK;
-            }
-            if (p == NUM_PKTS - 1) {
-                ctrl |= XAXIDMA_BD_CTRL_TXEOF_MASK;
-            }
-            XAxiDma_BdSetCtrl(bd, ctrl);
+        u32 ctrl = 0;
+        if (p == 0) {
+            ctrl |= XAXIDMA_BD_CTRL_TXSOF_MASK;
         }
+        if (p == NUM_PKTS - 1) {
+            ctrl |= XAXIDMA_BD_CTRL_TXEOF_MASK;
+        }
+        XAxiDma_BdSetCtrl(bd, ctrl);
         XAxiDma_BdSetId(bd, buf);
 
         buf += BUF_STRIDE;
