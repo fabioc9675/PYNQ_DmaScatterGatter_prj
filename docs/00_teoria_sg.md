@@ -67,6 +67,12 @@ Cada descriptor ocupa 13 palabras de 32 bits y debe estar **alineado a 16 palabr
 Bits importantes de **DMACR**: bit 0 `RS` (Run/Stop), bit 2 `Reset`, bit 4 `Cyclic BD Enable`,
 bit 12 `IOC_IrqEn`, bit 13 `Dly_IrqEn`, bit 14 `Err_IrqEn`, `[23:16]` `IRQThreshold`.
 
+> **IRQThreshold cuenta paquetes, no descriptores.** En modo SG el evento IOC solo ocurre al
+> completar un descriptor con **EOF** (fin de paquete). Con `IRQThreshold = N` la interrupción
+> llega después de N paquetes. Si un paquete ocupa varios descriptores y el umbral es mayor que
+> el número de paquetes enviados, la interrupción no llega nunca (a menos que se use el
+> *delay timer*).
+
 Bits de **DMASR**: bit 0 `Halted`, bit 1 `Idle`, bit 3 `SGIncld`, bit 12 `IOC_Irq`, bit 14 `Err_Irq`.
 
 ## Secuencia de arranque (por canal)

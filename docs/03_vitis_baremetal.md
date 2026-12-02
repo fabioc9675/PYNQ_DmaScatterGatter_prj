@@ -477,7 +477,9 @@ Cómo leer el `status` (palabra STATUS del descriptor, ver [00_teoria_sg.md](00_
 
 Objetivo: el CPU ya no hace polling. El DMA avisa por interrupción (IDs **61** MM2S y **62**
 S2MM en el GIC) y los *handlers* recogen los descriptores terminados. Con **coalescing** el DMA
-espera a completar `COALESCE_COUNT` descriptores antes de interrumpir.
+espera a completar `COALESCE_COUNT` **paquetes** antes de interrumpir. Ojo: cuenta paquetes
+(descriptores con EOF), no descriptores. En esta etapa da igual, porque cada descriptor es un
+paquete; en la etapa 3 deja de dar igual.
 
 Son 6 cambios sobre tu `main.c` de la etapa 1:
 
@@ -504,7 +506,8 @@ Agrega este bloque debajo del prototipo `static int check_data(void);`. Y **borr
 #define RX_INTR_ID         XPAR_FABRIC_AXIDMA_0_S2MM_INTROUT_VEC_ID  /* 62 */
 
 /* Interrupt coalescing: one interrupt every COALESCE_COUNT completed
-   descriptors (1..255). Try 1 and NUM_PKTS and compare the counters. */
+   PACKETS (descriptors with EOF), 1..255. Here 1 packet = 1 descriptor.
+   Try 1 and NUM_PKTS and compare the counters. */
 #define COALESCE_COUNT     NUM_PKTS
 
 static XScuGic Intc;
@@ -749,7 +752,7 @@ PASS: 8 packets of 1024 bytes received correctly
 ```
 
 Experimento: cambia `#define COALESCE_COUNT NUM_PKTS` por `#define COALESCE_COUNT 1`, recompila
-y ejecuta. Ahora el DMA pide interrupción en cada descriptor: verás **más interrupciones**
+y ejecuta. Ahora el DMA pide interrupción en cada paquete (aquí, cada descriptor): verás **más interrupciones**
 (hasta 8 por canal; pueden ser menos si un *handler* alcanza a recoger varios descriptores ya
 terminados en una sola llamada). Esa es la ventaja del coalescing: menos interrupciones para
 el mismo trabajo.
@@ -804,7 +807,8 @@ static int check_data(void);
 #define RX_INTR_ID         XPAR_FABRIC_AXIDMA_0_S2MM_INTROUT_VEC_ID  /* 62 */
 
 /* Interrupt coalescing: one interrupt every COALESCE_COUNT completed
-   descriptors (1..255). Try 1 and NUM_PKTS and compare the counters. */
+   PACKETS (descriptors with EOF), 1..255. Here 1 packet = 1 descriptor.
+   Try 1 and NUM_PKTS and compare the counters. */
 #define COALESCE_COUNT     NUM_PKTS
 
 static XScuGic Intc;
@@ -1236,7 +1240,17 @@ Agrega este `#define` debajo de `#define TOTAL_BYTES ...`. Ahora `NUM_PKTS` sign
 #define BUF_STRIDE         0x00010000U
 ```
 
-### Cambio 4 — Prototipo de `dump_rx_bds()`
+### Cambio 4 — Coalescing: el contador es de paquetes
+
+**Importante.** El umbral de coalescing cuenta **paquetes** (descriptores con EOF), no descriptores: el DMA solo genera el evento de interrupción al terminar un descriptor con EOF. Ahora hay **un solo paquete**, así que con el umbral en 8 la interrupción no llegaría nunca y el programa terminaría en `TIMEOUT: TX 0/8, RX 0/8`. Cambia el `#define COALESCE_COUNT` (y su comentario) por:
+
+```c
+/* Interrupt coalescing counts PACKETS (descriptors with EOF), not
+   descriptors. Stage 3 sends ONE packet: interrupt after 1 packet. */
+#define COALESCE_COUNT     1
+```
+
+### Cambio 5 — Prototipo de `dump_rx_bds()`
 
 Agrega este prototipo debajo de `static void rx_isr(void *callback);`:
 
@@ -1245,7 +1259,7 @@ static void rx_isr(void *callback);
 static void dump_rx_bds(void);
 ```
 
-### Cambio 5 — Variable `w` en `setup_rx()`
+### Cambio 6 — Variable `w` en `setup_rx()`
 
 En `setup_rx()`, debajo de la declaración `int i;`, agrega `int w;`:
 
@@ -1258,7 +1272,7 @@ En `setup_rx()`, debajo de la declaración `int i;`, agrega `int w;`:
     /* Polling mode: no interrupts */
 ```
 
-### Cambio 6 — Limpiar los buffers RX uno por uno
+### Cambio 7 — Limpiar los buffers RX uno por uno
 
 En `setup_rx()`, reemplaza el bucle que pone `rx[i] = 0` y el `Xil_DCacheFlushRange` que le sigue por:
 
@@ -1272,7 +1286,7 @@ En `setup_rx()`, reemplaza el bucle que pone `rx[i] = 0` y el `Xil_DCacheFlushRa
     }
 ```
 
-### Cambio 7 — Saltar al siguiente buffer
+### Cambio 8 — Saltar al siguiente buffer
 
 En `setup_rx()` **y** en `setup_tx_and_send()`, cambia `buf += PKT_BYTES;` por:
 
@@ -1280,7 +1294,7 @@ En `setup_rx()` **y** en `setup_tx_and_send()`, cambia `buf += PKT_BYTES;` por:
         buf += BUF_STRIDE;
 ```
 
-### Cambio 8 — Llenar los buffers TX uno por uno
+### Cambio 9 — Llenar los buffers TX uno por uno
 
 En `setup_tx_and_send()`, reemplaza el doble bucle del patrón y el `Xil_DCacheFlushRange` que le sigue por:
 
@@ -1295,10 +1309,9 @@ En `setup_tx_and_send()`, reemplaza el doble bucle del patrón y el `Xil_DCacheF
     }
 ```
 
-### Cambio 9 — SOF solo en el primero, EOF solo en el último
+### Cambio 10 — SOF solo en el primero, EOF solo en el último
 
-En `setup_tx_and_send()`, reemplaza la llamada `XAxiDma_BdSetCtrl(bd, XAXIDMA_BD_CTRL_TXSOF_MASK | XAXIDMA_BD_CTRL_TXEOF_MASK);` (con su comentario) por esto, **fuera** del `if` de error que está justo arriba (después de su `}`).
-**Este es el cambio clave de la etapa**: ahora los 8 descriptores forman un solo paquete AXI-Stream, y `TLAST` sale solo al final del último.
+En `setup_tx_and_send()`, reemplaza la llamada `XAxiDma_BdSetCtrl(bd, XAXIDMA_BD_CTRL_TXSOF_MASK | XAXIDMA_BD_CTRL_TXEOF_MASK);` (con su comentario) por esto, **fuera** del `if` de error que está justo arriba (después de su `}`). **Este es el cambio clave de la etapa**: ahora los 8 descriptores forman un solo paquete AXI-Stream, y `TLAST` sale solo al final del último.
 
 ```c
         /* Stage 3: ONE packet over all descriptors:
@@ -1313,7 +1326,7 @@ En `setup_tx_and_send()`, reemplaza la llamada `XAxiDma_BdSetCtrl(bd, XAXIDMA_BD
         XAxiDma_BdSetCtrl(bd, ctrl);
 ```
 
-### Cambio 10 — Mostrar los descriptores RX
+### Cambio 11 — Mostrar los descriptores RX
 
 En `main()`, justo después de la línea que imprime `"RX: %d descriptors, %d interrupts"`, agrega:
 
@@ -1323,7 +1336,7 @@ En `main()`, justo después de la línea que imprime `"RX: %d descriptors, %d in
 
 ```
 
-### Cambio 11 — Nueva `check_data()`
+### Cambio 12 — Nueva `check_data()`
 
 Reemplaza la función `check_data()` completa (con su comentario) por esta, que compara segmento por segmento:
 
@@ -1359,7 +1372,7 @@ static int check_data(void)
 }
 ```
 
-### Cambio 12 — Función `dump_rx_bds()`
+### Cambio 13 — Función `dump_rx_bds()`
 
 Pega esto al **final** del archivo. Lee la palabra STATUS de cada descriptor RX directamente de memoria (offset `0x1C`), sin la máscara del driver, así que aquí **sí** se ve la longitud:
 
@@ -1392,7 +1405,7 @@ static void dump_rx_bds(void)
 
 ```
 === AXI DMA SG: one packet over 8 descriptors ===
-GIC: TX IRQ 61, RX IRQ 62, coalescing 8
+GIC: TX IRQ 61, RX IRQ 62, coalescing 1
 RX ring: 1024 descriptors available, 8 armed
 TX ring: 8 descriptors sent
 TX: 8 descriptors, 1 interrupts
@@ -1405,6 +1418,9 @@ check_data: 0 errors
 PASS: 8 packets of 1024 bytes received correctly
 ```
 
+- `TX: 8 descriptors, 1 interrupts`: una sola interrupción por canal, porque hay **un**
+  paquete y el umbral de coalescing es 1 paquete. Al llegar, el *handler* recoge los 8
+  descriptores de una vez.
 - `0x88000400` = Cmplt + **RXSOF** + 1024 bytes: aquí empieza el paquete.
 - `0x80000400` = Cmplt + 1024 bytes: descriptores del medio, sin SOF ni EOF.
 - `0x84000400` = Cmplt + **RXEOF** + 1024 bytes: aquí llegó `TLAST`, fin del paquete.
@@ -1466,9 +1482,9 @@ static int check_data(void);
 #define TX_INTR_ID         XPAR_FABRIC_AXIDMA_0_MM2S_INTROUT_VEC_ID  /* 61 */
 #define RX_INTR_ID         XPAR_FABRIC_AXIDMA_0_S2MM_INTROUT_VEC_ID  /* 62 */
 
-/* Interrupt coalescing: one interrupt every COALESCE_COUNT completed
-   descriptors (1..255). Try 1 and NUM_PKTS and compare the counters. */
-#define COALESCE_COUNT     NUM_PKTS
+/* Interrupt coalescing counts PACKETS (descriptors with EOF), not
+   descriptors. Stage 3 sends ONE packet: interrupt after 1 packet. */
+#define COALESCE_COUNT     1
 
 static XScuGic Intc;
 
