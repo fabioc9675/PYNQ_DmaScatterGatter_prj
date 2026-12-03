@@ -14,6 +14,7 @@
 
 #include "xscugic.h"
 #include "xil_exception.h"
+#include "xil_io.h"
 
 /* ---------------------------------------------------------------------- */
 /* Memory map (DDR: 0x0010_0000 .. 0x1FFF_FFFF, program at the start)      */
@@ -28,6 +29,9 @@
 #define PKT_BYTES 1024
 #define PKT_WORDS (PKT_BYTES / 4)
 #define TOTAL_BYTES (NUM_PKTS * PKT_BYTES)
+
+/* Stage 3: buffers are NOT contiguous: one segment every 64 KB */
+#define BUF_STRIDE 0x00010000U
 
 #define POLL_TIMEOUT 10000000U
 
@@ -46,7 +50,7 @@ static int check_data(void);
 
 /* Interrupt coalescing: one interrupt every COALESCE_COUNT completed
    descriptors (1..255). Try 1 and NUM_PKTS and compare the counters. */
-#define COALESCE_COUNT NUM_PKTS
+#define COALESCE_COUNT 1
 
 static XScuGic Intc;
 
@@ -60,6 +64,7 @@ static volatile int dma_error = 0;
 static int setup_intr(XAxiDma *dma);
 static void tx_isr(void *callback);
 static void rx_isr(void *callback);
+static void dump_rx_bds(void);
 
 int main(void)
 {
@@ -67,7 +72,8 @@ int main(void)
     u32 timeout = POLL_TIMEOUT;
     int status;
 
-    xil_printf("\r\n=== AXI DMA SG loopback (interrupts) ===\r\n");
+    xil_printf("\r\n=== AXI DMA SG: one packet over %d descriptors ===\r\n",
+               NUM_PKTS);
 
     /* 1. Initialize the driver and make sure the core has SG enabled */
     cfg = XAxiDma_LookupConfig(XPAR_AXIDMA_0_DEVICE_ID);
@@ -128,6 +134,8 @@ int main(void)
 
     xil_printf("TX: %d descriptors, %d interrupts\r\n", tx_done, tx_irqs);
     xil_printf("RX: %d descriptors, %d interrupts\r\n", rx_done, rx_irqs);
+    xil_printf("RX: %d descriptors, %d interrupts\r\n", rx_done, rx_irqs);
+    dump_rx_bds();
 
     /* 5. Compare received data with sent data */
     if (check_data() != XST_SUCCESS)
@@ -155,6 +163,7 @@ static int setup_rx(XAxiDma *dma)
     int n_bds;
     int status;
     int i;
+    int w;
 
     /* Polling mode: no interrupts */
     XAxiDma_BdRingIntDisable(ring, XAXIDMA_IRQ_ALL_MASK);
@@ -183,11 +192,15 @@ static int setup_rx(XAxiDma *dma)
 
     /* Clear RX buffers and push them to DDR, so no dirty cache line
        is written back on top of the data the DMA will write later */
-    for (i = 0; i < NUM_PKTS * PKT_WORDS; i++)
+    for (i = 0; i < NUM_PKTS; i++)
     {
-        rx[i] = 0;
+        rx = (u32 *)(RX_BUFFER_BASE + i * BUF_STRIDE);
+        for (w = 0; w < PKT_WORDS; w++)
+        {
+            rx[w] = 0;
+        }
+        Xil_DCacheFlushRange((UINTPTR)rx, PKT_BYTES);
     }
-    Xil_DCacheFlushRange(RX_BUFFER_BASE, TOTAL_BYTES);
 
     /* Reserve NUM_PKTS descriptors and point each one to its buffer */
     status = XAxiDma_BdRingAlloc(ring, NUM_PKTS, &bd_first);
@@ -210,7 +223,7 @@ static int setup_rx(XAxiDma *dma)
         XAxiDma_BdSetCtrl(bd, 0); /* RX: SOF/EOF are set by the HW */
         XAxiDma_BdSetId(bd, buf); /* our own tag: the buffer address */
 
-        buf += PKT_BYTES;
+        buf += BUF_STRIDE;
         bd = (XAxiDma_Bd *)XAxiDma_BdRingNext(ring, bd);
     }
 
@@ -280,13 +293,14 @@ static int setup_tx_and_send(XAxiDma *dma)
     /* Test pattern: packet p, word w -> 0xPPPPWWWW */
     for (p = 0; p < NUM_PKTS; p++)
     {
+        tx = (u32 *)(TX_BUFFER_BASE + p * BUF_STRIDE);
         for (w = 0; w < PKT_WORDS; w++)
         {
-            tx[p * PKT_WORDS + w] = ((u32)p << 16) | (u32)w;
+            tx[w] = ((u32)p << 16) | (u32)w;
         }
+        /* The DMA reads DDR, not the CPU cache: push each segment */
+        Xil_DCacheFlushRange((UINTPTR)tx, PKT_BYTES);
     }
-    /* The DMA reads DDR, not the CPU cache: push the data to DDR */
-    Xil_DCacheFlushRange(TX_BUFFER_BASE, TOTAL_BYTES);
 
     status = XAxiDma_BdRingAlloc(ring, NUM_PKTS, &bd_first);
     if (status != XST_SUCCESS)
@@ -305,12 +319,22 @@ static int setup_tx_and_send(XAxiDma *dma)
             xil_printf("TX BdSetLength failed (%d)\r\n", status);
             return XST_FAILURE;
         }
-        /* 1 packet = 1 descriptor: it is both start and end of frame */
-        XAxiDma_BdSetCtrl(bd, XAXIDMA_BD_CTRL_TXSOF_MASK |
-                                  XAXIDMA_BD_CTRL_TXEOF_MASK);
+        /* Stage 3: ONE packet over all descriptors:
+           SOF only on the first one, EOF only on the last one */
+        u32 ctrl = 0;
+        if (p == 0)
+        {
+            ctrl |= XAXIDMA_BD_CTRL_TXSOF_MASK;
+        }
+        if (p == NUM_PKTS - 1)
+        {
+            ctrl |= XAXIDMA_BD_CTRL_TXEOF_MASK;
+        }
+        XAxiDma_BdSetCtrl(bd, ctrl);
+
         XAxiDma_BdSetId(bd, buf);
 
-        buf += PKT_BYTES;
+        buf += BUF_STRIDE;
         bd = (XAxiDma_Bd *)XAxiDma_BdRingNext(ring, bd);
     }
 
@@ -342,28 +366,33 @@ static int setup_tx_and_send(XAxiDma *dma)
 }
 
 /* ---------------------------------------------------------------------- */
-/* Compare RX against TX                                                  */
+/* Compare RX against TX, segment by segment                              */
 /* ---------------------------------------------------------------------- */
 static int check_data(void)
 {
-    u32 *tx = (u32 *)TX_BUFFER_BASE;
-    u32 *rx = (u32 *)RX_BUFFER_BASE;
     int errors = 0;
-    int i;
+    int p;
+    int w;
 
-    /* The DMA wrote DDR behind the CPU's back: discard stale cache lines */
-    Xil_DCacheInvalidateRange(RX_BUFFER_BASE, TOTAL_BYTES);
-
-    for (i = 0; i < NUM_PKTS * PKT_WORDS; i++)
+    for (p = 0; p < NUM_PKTS; p++)
     {
-        if (rx[i] != tx[i])
+        u32 *tx = (u32 *)(TX_BUFFER_BASE + p * BUF_STRIDE);
+        u32 *rx = (u32 *)(RX_BUFFER_BASE + p * BUF_STRIDE);
+
+        /* The DMA wrote DDR behind the CPU's back: discard stale lines */
+        Xil_DCacheInvalidateRange((UINTPTR)rx, PKT_BYTES);
+
+        for (w = 0; w < PKT_WORDS; w++)
         {
-            if (errors < 10)
+            if (rx[w] != tx[w])
             {
-                xil_printf("  word %d: expected 0x%08x, got 0x%08x\r\n",
-                           i, tx[i], rx[i]);
+                if (errors < 10)
+                {
+                    xil_printf("  seg %d word %d: expected 0x%08x, got 0x%08x\r\n",
+                               p, w, tx[w], rx[w]);
+                }
+                errors++;
             }
-            errors++;
         }
     }
     xil_printf("check_data: %d errors\r\n", errors);
@@ -476,4 +505,28 @@ static int setup_intr(XAxiDma *dma)
     xil_printf("GIC: TX IRQ %d, RX IRQ %d, coalescing %d\r\n",
                TX_INTR_ID, RX_INTR_ID, COALESCE_COUNT);
     return XST_SUCCESS;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Stage 3: read the RX descriptors straight from DDR                     */
+/* ---------------------------------------------------------------------- */
+static void dump_rx_bds(void)
+{
+    int i;
+
+    /* The DMA wrote the STATUS words: invalidate before reading them */
+    Xil_DCacheInvalidateRange(RX_BD_SPACE_BASE,
+                              NUM_PKTS * XAXIDMA_BD_MINIMUM_ALIGNMENT);
+
+    for (i = 0; i < NUM_PKTS; i++)
+    {
+        UINTPTR bd = RX_BD_SPACE_BASE + i * XAXIDMA_BD_MINIMUM_ALIGNMENT;
+        u32 sts = Xil_In32(bd + XAXIDMA_BD_STS_OFFSET);
+
+        xil_printf("RX BD %d @0x%08x: STATUS 0x%08x  SOF=%d EOF=%d  %d bytes\r\n",
+                   i, (u32)bd, sts,
+                   (sts & XAXIDMA_BD_STS_RXSOF_MASK) ? 1 : 0,
+                   (sts & XAXIDMA_BD_STS_RXEOF_MASK) ? 1 : 0,
+                   (int)(sts & 0x007FFFFF));
+    }
 }

@@ -1923,4 +1923,4 @@ static void dump_rx_bds(void)
 
 - [x] Etapa 1: 8/8 paquetes correctos por polling.
 - [x] Etapa 2: mismas pruebas con interrupciones; coalescing medido.
-- [ ] Etapa 3: un paquete en varios BDs, SOF/EOF verificados en RX.
+- [x] Etapa 3: un paquete en varios BDs, SOF/EOF verificados en RX.
